@@ -107,6 +107,43 @@ class TestReceiptRendering:
         tricky_lines = _assert_strict_ascii_box(render_receipt(tricky, width=width), width)
         assert any("WARN-ONLY" in line for line in tricky_lines)
 
+    @pytest.mark.parametrize(
+        ("width", "expected_turn_hdr", "expected_turn_cell"),
+        [
+            (44, "TRN", "#6 "),
+            (49, "TRN", "#6 "),
+            (50, "TURN", "#06 "),
+            (60, "TURN", "#06 "),
+        ],
+    )
+    def test_top_burn_turns_header_visible_and_aligned(
+        self, width: int, expected_turn_hdr: str, expected_turn_cell: str
+    ) -> None:
+        demo = generate_demo_session(persist=False)
+        lines = _assert_strict_ascii_box(render_receipt(demo, width=width), width)
+
+        title_idx = next(i for i, line in enumerate(lines) if "TOP BURN TURNS" in line)
+        header_inner = lines[title_idx + 1][2:-2]
+        sep_inner = lines[title_idx + 2][2:-2]
+        first_row_inner = lines[title_idx + 3][2:-2]
+
+        assert sep_inner == "." * (width - 4)
+        assert header_inner.startswith(f"{expected_turn_hdr} MODEL")
+        assert header_inner.endswith("TAG")
+        assert ".." not in header_inner
+
+        # Verify column starts (left-aligned) and ends (right-aligned) match data row
+        assert first_row_inner.startswith(expected_turn_cell)
+        assert header_inner.index("MODEL") == first_row_inner.index("claude-")
+        cost_end_hdr = header_inner.index("COST") + len("COST")
+        cost_end_row = first_row_inner.index("$0.2805") + len("$0.2805")
+        assert cost_end_hdr == cost_end_row
+        cache_end_hdr = header_inner.index("CACHE") + len("CACHE")
+        cache_end_row = first_row_inner.index("0.0%") + len("0.0%")
+        assert cache_end_hdr == cache_end_row
+        assert header_inner.index("TAG") + len("TAG") == len(header_inner)
+        assert first_row_inner.endswith("[AVALANCHE]")
+
     def test_generate_demo_session_determinism_and_status_helpers(self, tmp_path: Path) -> None:
         s1 = generate_demo_session(persist=False)
         s2 = generate_demo_session(base_dir=tmp_path, session_id="persisted-demo", persist=True)
